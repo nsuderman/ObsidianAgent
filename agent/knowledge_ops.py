@@ -147,9 +147,12 @@ def update_wiki_with_item(
         after, "Key Points", f"- {idea_text} ([[{item_rel[:-3]}]])"
     )
     after = append_to_section(after, "Sources", f"- [[{source_rel[:-3]}]]")
+    wiki_dir = wiki_path.parent
     for t in related_topics[:5]:
         rel_slug = slugify(t)
-        after = append_to_section(after, "Related", f"- [[{rel_slug}]]")
+        # Only link topics that already exist to avoid broken links.
+        if (wiki_dir / f"{rel_slug}.md").exists():
+            after = append_to_section(after, "Related", f"- [[{rel_slug}]]")
 
     if after != before:
         wiki_path.write_text(after, encoding="utf-8")

@@ -4,9 +4,10 @@ This repository contains an hourly automation agent that:
 
 1. Pulls latest changes from GitHub
 2. Scans `raw/` for new/changed sources
-3. Extracts distinct ideas into flat `items/`
-4. Updates flat `wiki/` topic pages
-5. Validates links/layout and commits + pushes changes
+3. Detects URLs in raw notes and fetches web content for context
+4. Extracts distinct ideas into flat `items/`
+5. Updates flat `wiki/` topic pages
+6. Validates links/layout and commits + pushes changes
 
 ## Quick start
 

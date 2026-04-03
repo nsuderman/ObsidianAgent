@@ -30,6 +30,9 @@ class Settings(BaseSettings):
 
     max_file_chars: int = Field(default=16000, alias="MAX_FILE_CHARS")
     dedupe_similarity: float = Field(default=0.92, alias="DEDUPE_SIMILARITY")
+    max_urls_per_source: int = Field(default=3, alias="MAX_URLS_PER_SOURCE")
+    max_url_chars: int = Field(default=12000, alias="MAX_URL_CHARS")
+    url_fetch_timeout_sec: int = Field(default=12, alias="URL_FETCH_TIMEOUT_SEC")
 
 
 def load_settings() -> Settings:

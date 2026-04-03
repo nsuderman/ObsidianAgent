@@ -46,11 +46,13 @@ def extract_ideas(
     model: str,
     source_path: str,
     source_text: str,
+    web_context: str = "",
 ) -> ExtractionResult:
     client = OpenAI(base_url=base_url, api_key=api_key)
     prompt = (
         f"Source path: {source_path}\n"
         f"Source text (possibly truncated):\n\n{source_text}\n\n"
+        f"Fetched URL context (if any):\n\n{web_context or '[none]'}\n\n"
         "Return only JSON."
     )
 
