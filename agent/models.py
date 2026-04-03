@@ -1,34 +1,20 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
 
-class ExtractedIdea(BaseModel):
-    idea: str = Field(min_length=8)
+class CompiledSource(BaseModel):
+    title: str = Field(min_length=4)
+    item_markdown: str = Field(min_length=80)
+    wiki_summary: str = Field(min_length=20)
+    wiki_key_points: list[str] = Field(default_factory=list)
     tags: list[str] = Field(default_factory=list)
     confidence: Literal["high", "medium", "low"] = "medium"
     related_topics: list[str] = Field(default_factory=list)
     topic_suggestions: list[str] = Field(default_factory=list)
-
-
-class ExtractionResult(BaseModel):
-    source_summary: str = ""
-    ideas: list[ExtractedIdea] = Field(default_factory=list)
-
-
-class ItemRecord(BaseModel):
-    id: str
-    idea: str
-    sources: list[str] = Field(default_factory=list)
-    tags: list[str] = Field(default_factory=list)
-    confidence: Literal["high", "medium", "low"] = "medium"
-    related_topics: list[str] = Field(default_factory=list)
-    updated_at: str = Field(
-        default_factory=lambda: datetime.now(timezone.utc).isoformat()
-    )
+    source_urls: list[str] = Field(default_factory=list)
 
 
 class RunStats(BaseModel):

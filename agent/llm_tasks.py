@@ -6,28 +6,34 @@ from typing import Any
 
 from openai import OpenAI
 
-from .models import ExtractionResult
+from .models import CompiledSource
 
 
 SYSTEM_PROMPT = """
-You are a knowledge extraction assistant for an Obsidian vault.
+You are a senior research compiler for an Obsidian knowledge vault.
 Return STRICT JSON only.
 
 Rules:
-- Extract distinct, reusable ideas.
-- Prefer durable insights over tiny details.
-- Provide controlled tags using lowercase and namespaces where possible.
+- Build a robust persistent item from the source.
+- The item should preserve core details, mechanisms, examples, and caveats.
+- Use clear markdown sections and concrete language.
+- Provide controlled tags using lowercase namespaces where possible.
 - Output must match schema:
   {
-    "source_summary": "...",
-    "ideas": [{
-      "idea": "...",
-      "tags": ["#domain/...", "#type/item"],
-      "confidence": "high|medium|low",
-      "related_topics": ["..."],
-      "topic_suggestions": ["..."]
-    }]
+    "title": "...",
+    "item_markdown": "# ...\\n## Summary...",
+    "wiki_summary": "...",
+    "wiki_key_points": ["..."],
+    "tags": ["#domain/...", "#type/item"],
+    "confidence": "high|medium|low",
+    "related_topics": ["..."],
+    "topic_suggestions": ["..."],
+    "source_urls": ["https://..."]
   }
+
+item_markdown requirements:
+- Include sections: Summary, Detailed Explanation, Mechanism, Evidence, Caveats, Related.
+- Minimum ~300 words unless source is extremely short.
 """.strip()
 
 
@@ -39,7 +45,7 @@ def _extract_json(text: str) -> dict[str, Any]:
     return json.loads(match.group(0))
 
 
-def extract_ideas(
+def compile_source(
     *,
     base_url: str,
     api_key: str,
@@ -47,7 +53,7 @@ def extract_ideas(
     source_path: str,
     source_text: str,
     web_context: str = "",
-) -> ExtractionResult:
+) -> CompiledSource:
     client = OpenAI(base_url=base_url, api_key=api_key)
     prompt = (
         f"Source path: {source_path}\n"
@@ -66,4 +72,4 @@ def extract_ideas(
     )
     content = resp.choices[0].message.content or "{}"
     payload = _extract_json(content)
-    return ExtractionResult.model_validate(payload)
+    return CompiledSource.model_validate(payload)

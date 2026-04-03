@@ -55,8 +55,11 @@ def has_changes(repo: Path) -> bool:
     return bool(out.strip())
 
 
-def commit_and_push(repo: Path, message: str) -> str:
-    _run(repo, "git add raw items wiki outputs AGENTS.md")
+def commit_and_push(repo: Path, message: str) -> str | None:
+    _run(repo, "git add raw items wiki AGENTS.md")
+    staged = _run(repo, "git diff --cached --name-only")
+    if not staged.strip():
+        return None
     _run(repo, f'git commit -m "{message}"')
     commit_hash = _run(repo, "git rev-parse --short HEAD")
     _run(repo, "git push")

@@ -11,22 +11,18 @@ from pathlib import Path
 import typer
 
 from .config import load_settings
-from .git_ops import commit_and_push, has_changes, sync_repo
+from .git_ops import commit_and_push, sync_repo
 from .knowledge_ops import (
-    ensure_item,
     ensure_wiki_page,
-    load_items,
-    update_wiki_with_item,
+    update_wiki_with_compiled_item,
+    write_compiled_item,
 )
-from .llm_tasks import extract_ideas
+from .llm_tasks import compile_source
 from .models import RunStats
 from .repo_ops import (
     build_web_context,
     list_raw_files,
-    load_state,
     read_text,
-    save_state,
-    sha256_text,
 )
 from .validator import basic_internal_link_check, ensure_flat_directory
 
@@ -63,7 +59,9 @@ def _run_once(dry_run: bool = False) -> RunStats:
     settings = load_settings()
     agent_repo_root = Path(__file__).resolve().parents[1]
     runtime_outputs_dir = (
-        agent_repo_root / ".sandbox" / "dry-run" if dry_run else settings.outputs_dir
+        agent_repo_root / ".sandbox" / "dry-run"
+        if dry_run
+        else agent_repo_root / ".runtime"
     )
     sandbox_vault_dir = agent_repo_root / ".sandbox" / "dry-run" / "vault"
     runtime_items_dir = settings.items_dir
@@ -105,27 +103,14 @@ def _run_once(dry_run: bool = False) -> RunStats:
             stats.raw_files_seen = len(raw_files)
             logger.info("Raw files found: %s", len(raw_files))
 
-            state_path = runtime_outputs_dir / "state" / "processed_raw.json"
-            state = load_state(state_path)
-            new_state: dict[str, str] = dict(state)
-
-            changed: list[Path] = []
-            for p in raw_files:
-                rel = p.relative_to(settings.obsidian_repo_path).as_posix()
-                digest = sha256_text(read_text(p, settings.max_file_chars))
-                if state.get(rel) != digest:
-                    changed.append(p)
-                    new_state[rel] = digest
-
-            stats.raw_files_changed = len(changed)
-            if not changed:
+            stats.raw_files_changed = len(raw_files)
+            if not raw_files:
                 logger.info("No changed raw files. Exiting.")
                 return stats
 
-            logger.info("Changed raw files: %s", len(changed))
-            existing_items = load_items(runtime_items_dir)
+            logger.info("Queued raw files to process: %s", len(raw_files))
 
-            for src in changed:
+            for src in raw_files:
                 rel_source = src.relative_to(settings.obsidian_repo_path).as_posix()
                 src_text = read_text(src, settings.max_file_chars)
                 web_context = build_web_context(
@@ -136,7 +121,7 @@ def _run_once(dry_run: bool = False) -> RunStats:
                 )
                 if web_context:
                     logger.info("Fetched URL context for %s", rel_source)
-                extraction = extract_ideas(
+                compiled = compile_source(
                     base_url=settings.llm_base_url,
                     api_key=settings.llm_api_key,
                     model=settings.llm_model,
@@ -145,41 +130,44 @@ def _run_once(dry_run: bool = False) -> RunStats:
                     web_context=web_context,
                 )
 
-                for idea in extraction.ideas:
-                    item_path, created = ensure_item(
-                        items_dir=runtime_items_dir,
-                        idea=idea,
-                        source_relpath=rel_source,
-                        existing=existing_items,
-                        dedupe_threshold=settings.dedupe_similarity,
-                    )
-                    # refresh in-memory index after write
-                    existing_items = load_items(runtime_items_dir)
+                item_path, created = write_compiled_item(
+                    items_dir=runtime_items_dir,
+                    source_relpath=rel_source,
+                    source_text=src_text,
+                    web_context=web_context,
+                    compiled=compiled,
+                )
+                if created:
+                    stats.items_created += 1
+                else:
+                    stats.items_updated += 1
 
-                    if created:
-                        stats.items_created += 1
-                    else:
-                        stats.items_updated += 1
+                topic_name = (
+                    compiled.topic_suggestions[0]
+                    if compiled.topic_suggestions
+                    else compiled.title
+                ).strip()
+                wiki_path, wiki_created = ensure_wiki_page(runtime_wiki_dir, topic_name)
+                if wiki_created:
+                    stats.wiki_pages_created += 1
+                changed_wiki = update_wiki_with_compiled_item(
+                    wiki_path=wiki_path,
+                    item_rel=(f"items/{item_path.name}"),
+                    compiled=compiled,
+                )
+                if changed_wiki:
+                    stats.wiki_pages_updated += 1
 
-                    topic_name = (
-                        idea.topic_suggestions[0]
-                        if idea.topic_suggestions
-                        else "inbox-topic"
-                    ).strip()
-                    wiki_path, wiki_created = ensure_wiki_page(
-                        runtime_wiki_dir, topic_name
-                    )
-                    if wiki_created:
-                        stats.wiki_pages_created += 1
-                    changed_wiki = update_wiki_with_item(
-                        wiki_path=wiki_path,
-                        item_rel=(f"items/{item_path.name}"),
-                        source_rel=rel_source,
-                        idea_text=idea.idea,
-                        related_topics=idea.related_topics,
-                    )
-                    if changed_wiki:
-                        stats.wiki_pages_updated += 1
+                if not dry_run:
+                    try:
+                        src.unlink()
+                        logger.info("Removed processed raw file: %s", rel_source)
+                    except Exception as exc:
+                        logger.warning(
+                            "Failed to delete processed raw file %s: %s",
+                            rel_source,
+                            exc,
+                        )
 
             # validations
             errors: list[str] = []
@@ -194,24 +182,21 @@ def _run_once(dry_run: bool = False) -> RunStats:
                     logger.error(e)
                 raise RuntimeError("Validation failed; aborting commit.")
 
-            save_state(state_path, new_state)
-            logger.info("State file updated")
+            logger.info("Queue processing complete")
 
             if dry_run:
                 logger.info("Dry run complete; wrote preview outputs to sandbox")
                 return stats
 
-            if has_changes(settings.obsidian_repo_path):
-                message = (
-                    "chore(agent): hourly raw/items→wiki refresh "
-                    f"[{datetime.now().strftime('%Y-%m-%d %H:%M')}]"
-                )
-                stats.commit_hash = commit_and_push(
-                    settings.obsidian_repo_path, message
-                )
+            message = (
+                "chore(agent): hourly raw/items→wiki refresh "
+                f"[{datetime.now().strftime('%Y-%m-%d %H:%M')}]"
+            )
+            stats.commit_hash = commit_and_push(settings.obsidian_repo_path, message)
+            if stats.commit_hash:
                 logger.info("Committed and pushed: %s", stats.commit_hash)
             else:
-                logger.info("No git changes to commit.")
+                logger.info("No staged raw/items/wiki changes to commit.")
 
             return stats
 

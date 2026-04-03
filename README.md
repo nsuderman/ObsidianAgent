@@ -3,11 +3,12 @@
 This repository contains an hourly automation agent that:
 
 1. Pulls latest changes from GitHub
-2. Scans `raw/` for new/changed sources
+2. Treats `raw/` as a processing queue (all files in queue are processed)
 3. Detects URLs in raw notes and fetches web content for context
-4. Extracts distinct ideas into flat `items/`
-5. Updates flat `wiki/` topic pages
-6. Validates links/layout and commits + pushes changes
+4. Compiles each source into a persistent, detailed item file in flat `items/`
+5. Creates/updates broader flat `wiki/` topic pages from compiled items
+6. Deletes processed files from `raw/` on successful real runs
+7. Validates links/layout and commits + pushes changes
 
 ## Quick start
 
