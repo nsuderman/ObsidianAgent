@@ -1,0 +1,9 @@
+[Unit]
+Description=Obsidian Knowledge Agent (hourly)
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/nate/code/dev/obsidian_agent
+EnvironmentFile=/home/nate/code/dev/obsidian_agent/.env
+ExecStart=/home/nate/code/dev/obsidian_agent/.venv/bin/obsidian-agent run-once

@@ -1,0 +1,10 @@
+[Unit]
+Description=Run Obsidian Knowledge Agent every hour
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+Unit=obsidian-agent.service
+
+[Install]
+WantedBy=timers.target

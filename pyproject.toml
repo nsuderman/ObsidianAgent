@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "obsidian-knowledge-agent"
+version = "0.1.0"
+description = "Hourly raw->items->wiki Obsidian knowledge agent"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "pydantic>=2.7",
+  "pydantic-settings>=2.3",
+  "pydantic-ai>=0.0.20",
+  "openai>=1.45.0",
+  "typer>=0.12",
+  "python-dotenv>=1.0",
+  "PyYAML>=6.0",
+]
+
+[project.scripts]
+obsidian-agent = "agent.run:app"
+
+[tool.setuptools]
+packages = ["agent"]
