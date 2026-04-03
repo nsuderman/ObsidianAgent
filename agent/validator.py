@@ -25,12 +25,10 @@ def basic_internal_link_check(
             target = seg.split("]]", 1)[0].strip()
             if not target:
                 continue
-            # allow raw links and aliases
+            # raw is a queue and may be deleted after processing; do not fail
+            # validation on raw links.
             clean = target.split("|")[0]
             if clean.startswith("raw/"):
-                raw_target = raw_dir / f"{clean[4:]}.md"
-                if not raw_target.exists():
-                    errors.append(f"Broken raw link in {file.name}: [[{target}]]")
                 continue
             if clean not in all_targets:
                 # allow unresolved placeholder links

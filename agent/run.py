@@ -105,10 +105,11 @@ def _run_once(dry_run: bool = False) -> RunStats:
 
             stats.raw_files_changed = len(raw_files)
             if not raw_files:
-                logger.info("No changed raw files. Exiting.")
-                return stats
-
-            logger.info("Queued raw files to process: %s", len(raw_files))
+                logger.info(
+                    "No queued raw files; will validate and commit pending changes if any"
+                )
+            else:
+                logger.info("Queued raw files to process: %s", len(raw_files))
 
             for src in raw_files:
                 rel_source = src.relative_to(settings.obsidian_repo_path).as_posix()
