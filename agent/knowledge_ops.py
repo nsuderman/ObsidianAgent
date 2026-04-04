@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from datetime import datetime, timezone
+from difflib import SequenceMatcher
 from pathlib import Path
 
 import yaml
@@ -9,10 +10,92 @@ import yaml
 from .models import CompiledSource
 
 
+STOPWORDS = {
+    "the",
+    "a",
+    "an",
+    "and",
+    "or",
+    "for",
+    "to",
+    "of",
+    "in",
+    "on",
+    "using",
+    "build",
+    "how",
+    "guide",
+    "local",
+}
+
+
 def slugify(text: str) -> str:
     s = re.sub(r"[^a-zA-Z0-9\s-]", "", text).strip().lower()
     s = re.sub(r"\s+", "-", s)
     return s[:80] or "untitled"
+
+
+def _normalize_title(text: str) -> str:
+    t = re.sub(r"\s+", " ", text.strip().lower())
+    t = re.sub(r"^(how\s+to\s+build\s+|how\s+to\s+|guide\s+to\s+)", "", t)
+    return t
+
+
+def _title_tokens(text: str) -> set[str]:
+    words = re.findall(r"[a-z0-9]+", _normalize_title(text))
+    return {w for w in words if w not in STOPWORDS and len(w) > 2}
+
+
+def _title_similarity(a: str, b: str) -> float:
+    aa = _normalize_title(a)
+    bb = _normalize_title(b)
+    seq = SequenceMatcher(a=aa, b=bb).ratio()
+    ta = _title_tokens(aa)
+    tb = _title_tokens(bb)
+    jaccard = (len(ta & tb) / len(ta | tb)) if (ta or tb) else 0.0
+    return (0.6 * seq) + (0.4 * jaccard)
+
+
+def preferred_topic_name(compiled: CompiledSource) -> str:
+    candidates = [c for c in compiled.topic_suggestions if c.strip()]
+    if not candidates:
+        candidates = [compiled.title]
+    # Prefer broad topical names over how-to phrasing.
+    broad = [c for c in candidates if not c.strip().lower().startswith("how to")]
+    chosen = broad[0] if broad else candidates[0]
+    chosen = re.sub(r"^(How to\s+build\s+|How to\s+)", "", chosen, flags=re.IGNORECASE)
+    chosen = chosen.strip()
+    return chosen or compiled.title
+
+
+def resolve_topic_page(
+    wiki_dir: Path,
+    compiled: CompiledSource,
+    source_relpath: str | None = None,
+) -> tuple[Path, bool]:
+    desired = preferred_topic_name(compiled)
+    existing = [p for p in wiki_dir.glob("*.md") if p.name.lower() != "readme.md"]
+    if not existing:
+        return ensure_wiki_page(wiki_dir, desired)
+
+    candidate_labels = (
+        [desired, compiled.title] + compiled.topic_suggestions + compiled.related_topics
+    )
+    if source_relpath:
+        candidate_labels.append(Path(source_relpath).stem.replace("-", " "))
+    best_path: Path | None = None
+    best_score = 0.0
+    for p in existing:
+        page_label = p.stem.replace("-", " ")
+        score = max(_title_similarity(page_label, c) for c in candidate_labels if c)
+        if score > best_score:
+            best_score = score
+            best_path = p
+
+    # Threshold tuned to merge near-duplicate topical pages.
+    if best_path is not None and best_score >= 0.55:
+        return best_path, False
+    return ensure_wiki_page(wiki_dir, desired)
 
 
 def normalize_tag(tag: str) -> str:

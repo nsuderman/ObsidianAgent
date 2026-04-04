@@ -42,6 +42,7 @@ wiki requirements:
 - wiki_detailed_explanation should be substantive (150-300 words) and explanatory.
 - Provide 4-8 concrete wiki_key_points.
 - wiki_tags must include '#type/topic' and at least one '#domain/...'.
+- topic_suggestions should be broad canonical topic names, not task/how-to titles.
 
 tag requirements:
 - tags and wiki_tags must be lowercase.

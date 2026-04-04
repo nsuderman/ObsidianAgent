@@ -13,7 +13,7 @@ import typer
 from .config import load_settings
 from .git_ops import commit_and_push, sync_repo
 from .knowledge_ops import (
-    ensure_wiki_page,
+    resolve_topic_page,
     update_wiki_with_compiled_item,
     write_compiled_item,
 )
@@ -143,12 +143,11 @@ def _run_once(dry_run: bool = False) -> RunStats:
                 else:
                     stats.items_updated += 1
 
-                topic_name = (
-                    compiled.topic_suggestions[0]
-                    if compiled.topic_suggestions
-                    else compiled.title
-                ).strip()
-                wiki_path, wiki_created = ensure_wiki_page(runtime_wiki_dir, topic_name)
+                wiki_path, wiki_created = resolve_topic_page(
+                    runtime_wiki_dir,
+                    compiled,
+                    source_relpath=rel_source,
+                )
                 if wiki_created:
                     stats.wiki_pages_created += 1
                 changed_wiki = update_wiki_with_compiled_item(
