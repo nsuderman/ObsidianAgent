@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     obsidian_repo_path: Path = Field(
         default=Path("/home/nate/obsidian"), alias="OBSIDIAN_REPO_PATH"
     )
-    raw_dir: Path = Field(default=Path("/home/nate/obsidian/raw"), alias="RAW_DIR")
+    raw_dir: Path = Field(default=Path("/home/nate/obsidian"), alias="RAW_DIR")
     items_dir: Path = Field(
         default=Path("/home/nate/obsidian/items"), alias="ITEMS_DIR"
     )

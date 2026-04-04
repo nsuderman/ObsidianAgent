@@ -17,13 +17,15 @@ Rules:
 - Build a robust persistent item from the source.
 - The item should preserve core details, mechanisms, examples, and caveats.
 - Use clear markdown sections and concrete language.
-- Provide controlled tags using lowercase namespaces where possible.
+- Provide controlled tags using lowercase namespaces.
 - Output must match schema:
   {
     "title": "...",
     "item_markdown": "# ...\\n## Summary...",
     "wiki_summary": "...",
+    "wiki_detailed_explanation": "...",
     "wiki_key_points": ["..."],
+    "wiki_tags": ["#type/topic", "#domain/..."],
     "tags": ["#domain/...", "#type/item"],
     "confidence": "high|medium|low",
     "related_topics": ["..."],
@@ -33,7 +35,17 @@ Rules:
 
 item_markdown requirements:
 - Include sections: Summary, Detailed Explanation, Mechanism, Evidence, Caveats, Related.
-- Minimum ~300 words unless source is extremely short.
+- Minimum ~450 words unless source is extremely short.
+
+wiki requirements:
+- wiki_summary should be concise (2-4 sentences).
+- wiki_detailed_explanation should be substantive (150-300 words) and explanatory.
+- Provide 4-8 concrete wiki_key_points.
+- wiki_tags must include '#type/topic' and at least one '#domain/...'.
+
+tag requirements:
+- tags and wiki_tags must be lowercase.
+- Prefer namespaces: #type/*, #domain/*, #state/*, #confidence/*.
 """.strip()
 
 
@@ -72,4 +84,7 @@ def compile_source(
     )
     content = resp.choices[0].message.content or "{}"
     payload = _extract_json(content)
+    payload.setdefault("wiki_detailed_explanation", payload.get("wiki_summary", ""))
+    payload.setdefault("wiki_tags", payload.get("tags", []))
+    payload.setdefault("wiki_key_points", [])
     return CompiledSource.model_validate(payload)

@@ -15,6 +15,35 @@ def slugify(text: str) -> str:
     return s[:80] or "untitled"
 
 
+def normalize_tag(tag: str) -> str:
+    t = tag.strip().lower()
+    if not t:
+        return ""
+    if not t.startswith("#"):
+        t = f"#{t}"
+    t = re.sub(r"\s+", "-", t)
+    t = re.sub(r"[^#a-z0-9/_-]", "", t)
+    return t
+
+
+def normalize_tags(tags: list[str], required: list[str] | None = None) -> list[str]:
+    cleaned = [normalize_tag(t) for t in tags]
+    cleaned = [t for t in cleaned if t]
+    if required:
+        cleaned += [normalize_tag(t) for t in required]
+    return sorted(set(t for t in cleaned if t))
+
+
+def wiki_only_tags(tags: list[str]) -> list[str]:
+    out: list[str] = []
+    for t in normalize_tags(tags):
+        if t == "#type/topic" or t.startswith("#domain/") or t.startswith("#topic/"):
+            out.append(t)
+    if "#type/topic" not in out:
+        out.append("#type/topic")
+    return sorted(set(out))
+
+
 def append_to_section(page_text: str, section: str, line: str) -> str:
     if line in page_text:
         return page_text
@@ -24,6 +53,24 @@ def append_to_section(page_text: str, section: str, line: str) -> str:
     parts = page_text.split(anchor, 1)
     head, tail = parts[0], parts[1]
     return head + anchor + f"{line}\n" + tail
+
+
+def split_frontmatter(text: str) -> tuple[dict, str]:
+    if not text.startswith("---\n"):
+        return {}, text
+    parts = text.split("---\n", 2)
+    if len(parts) < 3:
+        return {}, text
+    data = yaml.safe_load(parts[1]) or {}
+    body = parts[2]
+    if not isinstance(data, dict):
+        data = {}
+    return data, body
+
+
+def compose_frontmatter(data: dict, body: str) -> str:
+    front = yaml.safe_dump(data, sort_keys=False, allow_unicode=True).strip()
+    return f"---\n{front}\n---\n{body.lstrip()}"
 
 
 def write_compiled_item(
@@ -43,8 +90,15 @@ def write_compiled_item(
         "type": "source-item",
         "title": compiled.title,
         "source_file": source_relpath,
-        "source_urls": compiled.source_urls,
-        "tags": sorted(set(compiled.tags + ["#type/item", "#state/processed"])),
+        "source_urls": sorted(set(compiled.source_urls)),
+        "tags": normalize_tags(
+            compiled.tags,
+            required=[
+                "#type/item",
+                "#state/processed",
+                f"#confidence/{compiled.confidence}",
+            ],
+        ),
         "confidence": compiled.confidence,
         "related_topics": sorted(
             set(compiled.related_topics + compiled.topic_suggestions)
@@ -75,15 +129,21 @@ def ensure_wiki_page(wiki_dir: Path, topic_name: str) -> tuple[Path, bool]:
     path = wiki_dir / f"{slug}.md"
     if path.exists():
         return path, False
-    content = (
+
+    frontmatter = {
+        "type": "topic",
+        "tags": ["#type/topic"],
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+    body = (
         f"# {topic_name}\n\n"
         "## Summary\nTBD\n\n"
-        "## Detailed Explanation\n\n"
+        "## Detailed Explanation\nTBD\n\n"
         "## Key Points\n\n"
         "## Sources\n\n"
         "## Related\n"
     )
-    path.write_text(content, encoding="utf-8")
+    path.write_text(compose_frontmatter(frontmatter, body), encoding="utf-8")
     return path, True
 
 
@@ -93,15 +153,32 @@ def update_wiki_with_compiled_item(
     item_rel: str,
     compiled: CompiledSource,
 ) -> bool:
-    before = wiki_path.read_text(encoding="utf-8", errors="ignore")
-    after = before
+    original = wiki_path.read_text(encoding="utf-8", errors="ignore")
+    meta, body = split_frontmatter(original)
 
+    meta["type"] = "topic"
+    meta["tags"] = wiki_only_tags(compiled.wiki_tags + compiled.tags)
+    meta["updated_at"] = datetime.now(timezone.utc).isoformat()
+
+    after = body
     if "## Summary\nTBD" in after:
         after = after.replace("## Summary\nTBD", f"## Summary\n{compiled.wiki_summary}")
     elif compiled.wiki_summary not in after:
         after = append_to_section(after, "Summary", compiled.wiki_summary)
 
-    for p in compiled.wiki_key_points[:8]:
+    if "## Detailed Explanation\nTBD" in after:
+        after = after.replace(
+            "## Detailed Explanation\nTBD",
+            f"## Detailed Explanation\n{compiled.wiki_detailed_explanation}",
+        )
+    elif compiled.wiki_detailed_explanation not in after:
+        after = append_to_section(
+            after,
+            "Detailed Explanation",
+            compiled.wiki_detailed_explanation,
+        )
+
+    for p in compiled.wiki_key_points[:10]:
         point = p.strip()
         if point:
             after = append_to_section(
@@ -113,12 +190,13 @@ def update_wiki_with_compiled_item(
     after = append_to_section(after, "Sources", f"- [[{item_rel[:-3]}]]")
 
     wiki_dir = wiki_path.parent
-    for t in compiled.related_topics[:8]:
+    for t in compiled.related_topics[:10]:
         rel_slug = slugify(t)
         if (wiki_dir / f"{rel_slug}.md").exists():
             after = append_to_section(after, "Related", f"- [[{rel_slug}]]")
 
-    if after != before:
-        wiki_path.write_text(after, encoding="utf-8")
+    rendered = compose_frontmatter(meta, after)
+    if rendered != original:
+        wiki_path.write_text(rendered, encoding="utf-8")
         return True
     return False

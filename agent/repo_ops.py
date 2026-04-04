@@ -25,14 +25,25 @@ URL_PATTERN = re.compile(r"https?://[^\s\]\)\"'>]+")
 
 
 def list_raw_files(raw_dir: Path) -> list[Path]:
+    """List queue files from the vault root directory only.
+
+    Queue files are top-level text files dropped in the vault root.
+    Ignore README/AGENTS and hidden files.
+    """
+
     def _is_ignored(p: Path) -> bool:
-        # Ignore folder marker/docs files like README.md in raw.
-        return p.name.lower().startswith("readme")
+        n = p.name.lower()
+        return (
+            n.startswith("readme")
+            or n == "agents.md"
+            or n.startswith(".")
+            or n in {"license", "license.md"}
+        )
 
     return sorted(
         [
             p
-            for p in raw_dir.rglob("*")
+            for p in raw_dir.iterdir()
             if p.is_file()
             and p.suffix.lower() in TEXT_EXTENSIONS
             and not _is_ignored(p)

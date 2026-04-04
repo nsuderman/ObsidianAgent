@@ -9,7 +9,9 @@ class CompiledSource(BaseModel):
     title: str = Field(min_length=4)
     item_markdown: str = Field(min_length=80)
     wiki_summary: str = Field(min_length=20)
+    wiki_detailed_explanation: str = Field(min_length=80)
     wiki_key_points: list[str] = Field(default_factory=list)
+    wiki_tags: list[str] = Field(default_factory=list)
     tags: list[str] = Field(default_factory=list)
     confidence: Literal["high", "medium", "low"] = "medium"
     related_topics: list[str] = Field(default_factory=list)

@@ -56,7 +56,16 @@ def has_changes(repo: Path) -> bool:
 
 
 def commit_and_push(repo: Path, message: str) -> str | None:
-    _run(repo, "git add raw items wiki AGENTS.md")
+    _run(repo, "git add -A")
+    # Keep runtime/mobile noise out of automated commits.
+    subprocess.run(
+        "git restore --staged outputs .obsidian",
+        cwd=repo,
+        shell=True,
+        check=False,
+        text=True,
+        capture_output=True,
+    )
     staged = _run(repo, "git diff --cached --name-only")
     if not staged.strip():
         return None
