@@ -8,15 +8,7 @@
 
 ## Pipeline Architecture
 
-```mermaid
-flowchart LR
-  G["Git Pull Vault"] --> Q["Scan Queue (agent/run.py)"]
-  Q --> W["Fetch URLs & Context"]
-  W --> LLM["Local LLM Synthesis (agent/llm_tasks.py)"]
-  LLM --> I["Compile items/ & wiki/ (agent/knowledge_ops.py)"]
-  I --> V["Validate Links & Layout (agent/validator.py)"]
-  V --> P["Commit & Push (agent/git_ops.py)"]
-```
+![Architecture Diagram](assets/architecture.png)
 
 This repository contains an hourly automation agent that:
 
